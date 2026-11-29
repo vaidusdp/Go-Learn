@@ -9,7 +9,6 @@ import (
 )
 
 func ConnectDB() (*sql.DB, error) {
-	fmt.Println("Trying to connect SQLServer")
 	// err := godotenv.Load()
 	// if err != nil {
 	// 	return nil, err
@@ -27,6 +26,5 @@ func ConnectDB() (*sql.DB, error) {
 		panic(err)
 	}
 
-	fmt.Println("Connected to SQLServer")
 	return db, nil
 }

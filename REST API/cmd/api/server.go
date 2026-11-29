@@ -11,6 +11,7 @@ import (
 	"restapi/internal/api/router"
 	"restapi/internal/models"
 	"restapi/internal/repository/sqlconnect"
+	"restapi/pkg/utils"
 
 	"github.com/joho/godotenv"
 )
@@ -53,6 +54,7 @@ func init() {
 func main() {
 	err := godotenv.Load()
 	if err != nil {
+		utils.ErrorHandler(err, "")
 		return
 	}
 
