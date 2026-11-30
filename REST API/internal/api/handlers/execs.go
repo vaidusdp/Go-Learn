@@ -280,3 +280,90 @@ func LogoutHandler(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Typer", "application/json")
 	w.Write([]byte(`{"message": "Logged out successfully}`))
 }
+
+func UpdatePasswordHandler(w http.ResponseWriter, r *http.Request) {
+	idStr := r.PathValue("id")
+	userId, err := strconv.Atoi(idStr)
+	if err != nil {
+		http.Error(w, "Invalid exec id", http.StatusBadRequest)
+		return
+	}
+
+	var req models.UpdatePasswordRequest
+	err = json.NewDecoder(r.Body).Decode(&req)
+	if err != nil {
+		http.Error(w, "Invalid Request Body", http.StatusBadRequest)
+		return
+	}
+	defer r.Body.Close()
+
+	if req.CurrentPassword == "" || req.NewPassword == "" {
+		http.Error(w, "Please Enter Password", http.StatusBadRequest)
+		return
+	}
+
+	db, err := sqlconnect.ConnectDB()
+	if err != nil {
+		utils.ErrorHandler(err, "Database Connection Error")
+		return
+	}
+	defer db.Close()
+
+	var (
+		username     string
+		userPassword string
+		userRole     string
+	)
+
+	err = db.QueryRow("SELECT username, password, role FROM execs WHERE id = @p1", userId).Scan(&username, &userPassword, &userRole)
+	if err != nil {
+		utils.ErrorHandler(err, "user not found")
+		return
+	}
+
+	err = utils.VerifyPassword(req.CurrentPassword, userPassword)
+	if err != nil {
+		http.Error(w, "Incorrect current password", http.StatusUnauthorized)
+		return
+	}
+
+	hashedPassword, err := utils.HashPassword(req.NewPassword)
+	if err != nil {
+		utils.ErrorHandler(err, "internal error")
+		return
+	}
+
+	currentTime := time.Now().Format(time.RFC3339)
+
+	_, err = db.Exec("UPDATE execs SET password = @p1, passwordChangedAt = @p2 WHERE id = @p3", hashedPassword, currentTime, userId)
+	if err != nil {
+		utils.ErrorHandler(err, "Failed to update the password")
+		return
+	}
+
+	token, err := utils.SignToken(userId, username, userRole)
+	if err != nil {
+		utils.ErrorHandler(err, "Password Updated, Could not create token")
+		return
+	}
+
+	http.SetCookie(w, &http.Cookie{
+		Name:     "Bearer",
+		Value:    token,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   true,
+		Expires:  time.Now().Add(24 * time.Hour),
+		SameSite: http.SameSiteStrictMode,
+	})
+
+	w.Header().Set("Content-Type", "application/json")
+
+	response := struct {
+		Message string `json:"message"`
+	}{
+		Message: "Password Updated Successfully",
+	}
+
+	json.NewEncoder(w).Encode(response)
+}
