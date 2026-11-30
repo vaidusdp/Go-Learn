@@ -1,11 +1,7 @@
 package handlers
 
 import (
-	"crypto/subtle"
-	"database/sql"
-	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"io"
 	"log"
 	"net/http"
@@ -13,10 +9,7 @@ import (
 	"restapi/internal/repository/sqlconnect"
 	"restapi/pkg/utils"
 	"strconv"
-	"strings"
 	"time"
-
-	"golang.org/x/crypto/argon2"
 )
 
 func GetExecsHandler(w http.ResponseWriter, r *http.Request) {
@@ -220,22 +213,9 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	db, err := sqlconnect.ConnectDB()
+	user, err := sqlconnect.GetUserByUsername(req.Username)
 	if err != nil {
-		utils.ErrorHandler(err, "error updating data")
-	}
-	defer db.Close()
-
-	user := &models.Exec{}
-	err = db.QueryRow("SELECT id, FirstName, LastName, Email, Username, Password, InactiveStatus, Role FROM dbo.execs WHERE Username = @p1", req.Username).Scan(&user.ID, &user.FirstName, &user.LastName, &user.Email, &user.Username, &user.Password, &user.InactiveStatus, &user.Role)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			utils.ErrorHandler(err, "user not found")
-			http.Error(w, "user not found", http.StatusBadRequest)
-			return
-		}
-		utils.ErrorHandler(err, "user not found")
-		http.Error(w, "Database query error", http.StatusBadRequest)
+		http.Error(w, "Invalid Username", http.StatusBadRequest)
 		return
 	}
 
@@ -244,50 +224,9 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	parts := strings.Split(user.Password, ".")
-	if len(parts) != 2 {
-		utils.ErrorHandler(errors.New("invalid encode hash format"), "invalid encode hash format")
-		http.Error(w, "invalid encode hash format", http.StatusForbidden)
-		return
-	}
-
-	saltBase64 := parts[0]
-	hashedPasswordBase64 := parts[1]
-
-	salt, err := base64.StdEncoding.DecodeString(saltBase64)
+	err = utils.VerifyPassword(req.Password, user.Password)
 	if err != nil {
-		utils.ErrorHandler(err, "failed to decode salt")
-		http.Error(w, "failed to decode salt", http.StatusForbidden)
-		return
-	}
-
-	hashedPass, err := base64.StdEncoding.DecodeString(hashedPasswordBase64)
-	if err != nil {
-		utils.ErrorHandler(err, "failed to decode password")
-		http.Error(w, "failed to decode hashed password", http.StatusForbidden)
-		return
-	}
-
-	hash := argon2.IDKey(
-		[]byte(req.Password),
-		salt,
-		1,
-		64*1024,
-		4,
-		32,
-	)
-
-	if len(hash) != len(hashedPass){
-		utils.ErrorHandler(errors.New("incorrect password"), "incorrect password")
-		http.Error(w, "incorrect password", http.StatusForbidden)
-		return
-	}
-
-	if subtle.ConstantTimeCompare(hash, hashedPass) == 1 {
-		// do nothing
-	} else {
-		utils.ErrorHandler(errors.New("incorrect password"), "incorrect password")
-		http.Error(w, "incorrect password", http.StatusForbidden)
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
@@ -298,22 +237,22 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	http.SetCookie(w, &http.Cookie{
-		Name: "Bearer",
-		Value: tokenString,
-		Path: "/",
+		Name:     "Bearer",
+		Value:    tokenString,
+		Path:     "/",
 		HttpOnly: true,
-		Secure: true,
-		Expires: time.Now().Add(24*time.Hour),
+		Secure:   true,
+		Expires:  time.Now().Add(24 * time.Hour),
 	})
 
-	http.SetCookie(w, &http.Cookie{
-		Name: "test",
-		Value: "testValue123",
-		Path: "/",
-		HttpOnly: true,
-		Secure: true,
-		Expires: time.Now().Add(24*time.Hour),
-	})
+	// http.SetCookie(w, &http.Cookie{
+	// 	Name:     "test",
+	// 	Value:    "testValue123",
+	// 	Path:     "/",
+	// 	HttpOnly: true,
+	// 	Secure:   true,
+	// 	Expires:  time.Now().Add(24 * time.Hour),
+	// })
 
 	w.Header().Set("Content-Type", "application/json")
 

@@ -93,7 +93,6 @@ func GetOneExecDbHandler(id int) (models.Exec, error) {
 	return exec, nil
 }
 
-
 func AddExecsDBHandler(newExecs []models.Exec) ([]models.Exec, error) {
 	db, err := ConnectDB()
 	if err != nil {
@@ -185,7 +184,6 @@ func AddExecsDBHandler(newExecs []models.Exec) ([]models.Exec, error) {
 
 	return addedExecs, nil
 }
-
 
 func PatchExecDbHandler(updates []map[string]interface{}) error {
 	db, err := ConnectDB()
@@ -398,4 +396,22 @@ func DeleteOneExecDbHandler(id int) error {
 	}
 
 	return nil
+}
+
+func GetUserByUsername(username string) (*models.Exec, error) {
+	db, err := ConnectDB()
+	if err != nil {
+		return nil, utils.ErrorHandler(err, "internal error")
+	}
+	defer db.Close()
+
+	user := &models.Exec{}
+	err = db.QueryRow("SELECT id, FirstName, LastName, Email, Username, Password, InactiveStatus, Role FROM dbo.execs WHERE Username = @p1", username).Scan(&user.ID, &user.FirstName, &user.LastName, &user.Email, &user.Username, &user.Password, &user.InactiveStatus, &user.Role)
+	if err != nil {
+		if err == sql.ErrNoRows {
+			return nil, utils.ErrorHandler(err, "user not found")
+		}
+		return nil, utils.ErrorHandler(err, "user not found")
+	}
+	return user, nil
 }
